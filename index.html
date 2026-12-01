@@ -183,6 +183,11 @@ dialog::backdrop{background:rgba(28,27,25,.45)}
 }
 
 /* Print binder */
+.item.is-folded>.grid{display:none}.item.is-folded .ihead{margin-bottom:0}
+.ihead .ittl{min-width:0;overflow-wrap:anywhere;font-weight:600}.ihead .ibtns{display:flex;gap:4px;flex-shrink:0}
+.fold{border:1px solid var(--line);background:transparent;color:inherit;cursor:pointer;font-size:.85rem;padding:6px 10px;border-radius:8px;min-height:34px}
+.foldbar{display:flex;justify-content:flex-end;gap:6px;margin:0 0 8px}
+@media print{.fold,.foldbar{display:none!important}.item.is-folded>.grid{display:grid!important}}
 @media print{
   body{background:#fff;color:#111;font-size:11pt}
   .top,.wrap,.toast,dialog,.skip{display:none!important}
@@ -213,7 +218,10 @@ dialog::backdrop{background:rgba(28,27,25,.45)}
   .pnote{border-left:2.5pt solid #C9A24B;background:#F7F0DE;padding:2mm 3mm;font-size:9pt;margin:2mm 0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .pcard{border:.6pt solid #999;border-radius:2mm;padding:1mm 2mm;margin:0 0 3mm;page-break-inside:avoid;break-inside:avoid}
   .pcard .pkv{margin:0}
-  .pfoot{font-size:7.5pt;color:#666;margin-top:5mm;border-top:.5pt solid #ccc;padding-top:2mm}
+  .pfoot{display:none!important}
+  .pgrp{break-inside:avoid;page-break-inside:avoid}
+  .ptbl thead{display:table-header-group}
+  .pkv tr{break-inside:avoid;page-break-inside:avoid}
   .pgrid{display:grid;grid-template-columns:1fr 1fr;gap:3mm}
   .pbox{border:.8pt solid #999;border-radius:2mm;padding:2.2mm 2.6mm;page-break-inside:avoid}
   .pbox h4{margin:0 0 1.5mm;font-family:var(--serif);font-size:11pt}
@@ -233,7 +241,7 @@ dialog::backdrop{background:rgba(28,27,25,.45)}
     <span class="saved" id="saved" aria-live="polite"></span>
     <div class="tools">
       <button class="btn cor" id="bTonight" title="Open Tonight's Page"><span aria-hidden="true">&#9733;</span><span class="lbl">Tonight<span class="lp">'s Page</span></span></button>
-      <button class="btn" id="bPrint" title="Print your file"><span aria-hidden="true">&#9113;</span><span class="lbl">Print</span></button>
+      <button class="btn" id="bPrint" title="Print, or save as a PDF"><span aria-hidden="true">&#9113;</span><span class="lbl">Print / PDF</span></button>
       <button class="btn" id="bBackup" title="Share, save as PDF and backup"><span aria-hidden="true">&#8679;</span><span class="lbl">Share<span class="lp"> &amp; Backup</span></span></button>
       <button class="btn" id="bSettings" title="Personalise"><span aria-hidden="true">&#9881;</span><span class="lbl">Personalise</span></button>
     </div>
@@ -316,7 +324,7 @@ dialog::backdrop{background:rgba(28,27,25,.45)}
       <div class="fld"><label for="pScope">What to print</label><select id="pScope"><option value="all">The whole file (binder)</option><option value="tonight">Tonight's Page only (fridge copy)</option><option value="blank">Blank file to fill in by hand</option></select></div>
     </div>
     <p class="hint" style="margin-top:10px">Tip: choose "Save as PDF" in the print window to keep a digital copy.</p>
-    <div class="row"><button class="btn" data-close>Cancel</button><button class="btn pri" id="bDoPrint">Print</button></div>
+    <div class="row"><button class="btn" data-close>Cancel</button><button class="btn pri" id="bDoPrint">Print or save as PDF</button></div>
   </div>
 </dialog>
 
@@ -344,7 +352,7 @@ if(FILLED&&FILLED.copyId)KEY=KEY+"_copy_"+String(FILLED.copyId).replace(/[^a-z0-
 var REL=["Partner / spouse","Child","Parent","Sibling","Friend","Neighbour","Colleague","Other family","Other"];
 var S=[
 {id:"start",n:"",title:"Start Here",tab:"Start here",lead:"",custom:"start"},
-{id:"tonight",n:"",title:"Tonight's Page",tab:"One-page summary",lead:"Fill it in right here, or in the sections. Print it for the fridge, or the front of your binder. This is the page your family reads first.",custom:"tonight"},
+{id:"tonight",n:"",title:"Tonight's Page",tab:"One-page summary",lead:"The page your family reads first. It fills itself in from your sittings. Print it for the fridge, or the front of your binder.",custom:"tonight"},
 {id:"people",n:1,title:"Me and My People",tab:"Sitting 1",lead:"Who you are, and who should be called first. Your family will start at the top of this list.",groups:[
  {g:"fields",title:"About me",fields:[
   {k:"fullName",l:"Full legal name"},{k:"knownAs",l:"Name I go by"},
@@ -539,6 +547,40 @@ var S=[
  {g:"note",kind:"sun",html:"<b>The 10-minute family talk:</b> choose one person. Show them where this file is kept. Read Tonight's Page together. Ask: \"If you had to use this tomorrow, what would you still not know?\" Write their answer in, then you are done."}
 ]}
 ];
+/* v3 2026-11-28: one place for every question */
+var OLDER=[];
+function v3sec(id){for(var i=0;i<S.length;i++)if(S[i].id===id)return S[i];return null;}
+function v3grp(key){var r=null;S.forEach(function(sec){(sec.groups||[]).forEach(function(g){if(g.key===key||g.title===key)r=g;});});return r;}
+function v3drop(secId,keyOrTitle){var sec=v3sec(secId);sec.groups=sec.groups.filter(function(g){var hit=(g.key===keyOrTitle||g.title===keyOrTitle);if(hit)OLDER.push(g);return !hit;});}
+function v3dropSec(id){S=S.filter(function(sec){if(sec.id===id){(sec.groups||[]).forEach(function(g){OLDER.push(g);});return false;}return true;});}
+function v3set(key,o){var g=v3grp(key);for(var k in o)g[k]=o[k];return g;}
+function v3hasData(g){
+  if(g.g==="fields")return g.fields.some(function(f){return String(st.f[f.k]||"").trim();});
+  if(g.g==="list")return (st.l[g.key]||[]).some(function(r){return g.fields.some(function(f){return f.k!=="item"&&(g.ign||[]).indexOf(f.k)<0&&String(r[f.k]||"").trim();});});
+  if(g.g==="checknotes")return g.items.some(function(it,i){var o=st.cn[g.key+"_"+i];return o&&(o.on||String(o.t||"").trim());});
+  return false;
+}
+function addOlder(){
+  S=S.filter(function(x){return x.id!=="older";});if(cur==="older")cur="start";
+  var gs=OLDER.filter(v3hasData);if(!gs.length)return;
+  var sec={id:"older",n:"",title:"Older Entries",tab:"Kept for you",lead:"You typed these in an earlier version of this file. Nothing was lost: they are kept here, and they are in your backups. Copy what you need into your family plan, then remove them here if you like.",groups:gs};
+  var at=-1;S.forEach(function(s,i){if(s.id==="current")at=i;});if(at<0)S.push(sec);else S.splice(at,0,sec);
+}
+v3set("fam",{title:"Family members in this file",hint:"Your partner, a parent or grown children. Each family member gets their own card on the printed summary.",add:"Add a family member",lab:"Family member"});
+v3set("callOrder",{add:"Add someone to call",lab:"Person to call"});
+
+(function(){
+  v3dropSec("money");v3dropSec("found");v3dropSec("digital");
+  ["If I do not recover: gentle first steps","My wishes, in my words","wills","notify"].forEach(function(k){v3drop("plan",k);});
+  /* bills move into Home: the bills that must keep going while I am in hospital */
+  var bills=null;OLDER=OLDER.filter(function(g){if(g.key==="bills"){bills=g;return false;}return true;});
+  bills.title="Bills that must keep being paid";bills.hint="If you are in hospital for a few weeks, these still go off. Your family needs to know which ones, when, and from which account.";
+  var home=v3sec("home");home.groups.splice(home.groups.length-1,0,bills);
+  var plan=v3sec("plan");plan.n=4;plan.tab="Sitting 4";plan.title="If I Am in Hospital";
+  plan.lead="Plain step-by-step lists your family can follow, one step at a time, from the first phone call to the end of the first week.";
+  var y=v3grp("yearly");y.items=[["Phone numbers still correct"],["Medicines list matches the current labels"],["Doctor, medical aid and preferred hospital still correct"],["Bills list still correct"],["Children's schools and routines updated"],["New backup file saved"],["Fresh copy printed and the old one destroyed safely"]];
+})();
+
 
 /* ---------- State ---------- */
 var st={v:VERSION,settings:{name:"",forWhom:"me",paper:"A4",text:"16",theme:"light"},f:{},l:{},c:{},cn:{},meta:{}};
@@ -546,7 +588,7 @@ function load(){
   var got=false;
   try{var raw=localStorage.getItem(KEY);if(raw){var d=JSON.parse(raw);merge(d);got=true;}}catch(e){}
   if(!got&&FILLED&&FILLED.data)merge(JSON.parse(JSON.stringify(FILLED.data)));
-  migrate();seedLists();
+  migrate();seedLists();addOlder();
 }
 function migrate(){
   var f=st.f;
@@ -647,7 +689,8 @@ function groupHTML(g){
     h+='<div class="items">';
     if(!arr.length)h+='<p class="empty">Nothing added yet.</p>';
     arr.forEach(function(r,i){
-      h+='<div class="item"><div class="ihead"><span>'+esc(g.lab)+' '+(i+1)+'</span><button class="rm" data-rm="'+g.key+'" data-i="'+i+'" aria-label="Remove '+esc(g.lab)+' '+(i+1)+'">Remove</button></div><div class="grid">'+
+      var fsum="";g.fields.some(function(f){var v=String(r[f.k]||"").trim();if(v&&f.k!=="last4"){fsum=v.length>40?v.slice(0,40)+"...":v;return true;}return false;});
+      h+='<div class="item" data-fk="'+g.key+':'+i+'"><div class="ihead"><span class="ittl">'+esc(g.lab)+' '+(i+1)+(fsum?' - '+esc(fsum):'')+'</span><span class="ibtns"><button type="button" class="fold" data-fold="1" aria-expanded="true">Hide</button><button class="rm" data-rm="'+g.key+'" data-i="'+i+'" aria-label="Remove '+esc(g.lab)+' '+(i+1)+'">Remove</button></span></div><div class="grid">'+
       g.fields.map(function(f){return fieldHTML(f,r[f.k]||"","l_"+g.key+"_"+i+"_"+f.k,'data-l="'+g.key+'" data-i="'+i+'" data-k="'+f.k+'"');}).join("")+'</div></div>';
     });
     h+='</div><button class="btn add" data-add="'+g.key+'">+ '+esc(g.add)+'</button>';
@@ -677,7 +720,7 @@ function startHTML(){
   var nm=st.settings.name?esc(st.settings.name):"Your family file";
   return '<p class="lead" style="font-size:1.05rem">If you were in hospital tonight, would your family know who to call, which medicines you take, who fetches the children, and which bills go off on Friday? <b>'+nm+'</b> answers those questions on a few pages.</p>'+
   '<div class="cards">'+
-  '<div class="card"><h4><span class="dot"></span>How it works</h4><ol class="steps"><li>Do one sitting at a time. Seven short sittings, in any order.</li><li>Fill in what you know. Blanks are fine, they show you what to find later.</li><li>Print your binder, and print Tonight\'s Page for the fridge.</li><li>Show one person where it is kept.</li></ol></div>'+
+  '<div class="card"><h4><span class="dot"></span>How it works</h4><ol class="steps"><li>Do one sitting at a time. Four short sittings, in any order.</li><li>Fill in what you know. Blanks are fine, they show you what to find later.</li><li>Print your binder, and print Tonight\'s Page for the fridge.</li><li>Show one person where it is kept.</li></ol></div>'+
   '<div class="card"><h4><span class="dot" style="background:var(--sage)"></span>Your privacy</h4><p>Everything you type stays in this browser, on this device. Nothing is sent anywhere. Because of that, <b>save a backup file</b> after each sitting.</p><p style="margin-top:10px"><button class="btn sm pri" data-open="dBackup">Backup now</button></p></div>'+
   '<div class="card"><h4><span class="dot" style="background:var(--sun)"></span>Never write here</h4><ul><li>Passwords or PINs</li><li>Full bank or card numbers</li><li>Recovery codes or crypto phrases</li><li>ID or passport numbers</li></ul><p style="margin-top:8px">Write <i>where</i> they are kept instead.</p></div>'+
   '<div class="card"><h4><span class="dot" style="background:var(--coral)"></span>Make it yours</h4><p>Name your file, choose A4 or US Letter, and set a larger text size. Add your partner, a parent or grown children in '+esc(secLabel("fam"))+'.</p><p style="margin-top:10px"><button class="btn sm" data-open="dSettings">Personalise</button></p></div>'+
@@ -710,13 +753,19 @@ function tonightData(){
   return {calls:calls,meds:meds,kids:kids,pets:pets,where:where};
 }
 function tonightHTML(){
-  var d=tonightData(),h='<div class="note tip" style="margin:0 0 6px"><b>Fill it in right here.</b> Everything you type on this page also appears in the sections, and the other way round.</div>';
-  h+=groupHTML(ME);
-  ["callOrder","meds","fam"].forEach(function(k){var g=grp(k);if(g)h+=groupHTML(g);});
-  h+='<section class="grp"><h3>Also on the printed page</h3><div class="cards">';
-  h+='<div class="card"><h4><span class="dot" style="background:var(--sun)"></span>Children and pets</h4>'+((d.kids.length||d.pets.length)?'<ul>'+d.kids.map(function(r){return '<li><b>'+esc(r.name)+'</b>: '+esc(r.school||"")+(r.pickup?' - '+esc(r.pickup):'')+'</li>';}).join("")+d.pets.map(function(r){return '<li><b>'+esc(r.name)+'</b>: '+esc(r.food||"")+(r.carer?' - goes to '+esc(r.carer):'')+'</li>';}).join("")+'</ul>':'<p class="miss">None added. Add them in '+esc(secLabel("kids"))+'.</p>')+'</div>';
-  h+='<div class="card"><h4><span class="dot" style="background:var(--sun)"></span>Where things are</h4>'+(d.where.length?'<ul>'+d.where.slice(0,8).map(function(r){return '<li><b>'+esc(r.item)+'</b>: '+esc(r.loc)+'</li>';}).join("")+'</ul>':'<p class="miss">Fill in locations in '+esc(secLabel("where"))+'.</p>')+'<p style="margin-top:8px"><b>Passwords:</b> '+v("pwWhere")+'</p></div>';
-  h+='</div></section><div class="note sun" style="margin-top:16px"><b>Next:</b> '+esc(secLabel("h24"))+' has the step-by-step lists for your family.</div>';
+  var d=tonightData(),fam=famData();
+  function row(l,x){return '<dt>'+esc(l)+'</dt><dd>'+x+'</dd>';}
+  function edit(key,txt){var s=secOf(key);return s?'<button class="btn sm" data-go="'+s.id+'">&#9998; '+esc(txt||"Fill in or change")+'</button>':'';}
+  var h='<div class="note tip" style="margin:0 0 14px"><b>This page fills itself in.</b> It shows what you typed in the sections, exactly as your family will see it. To add or change something, tap the button under that box.</div><div class="cards">';
+  h+='<div class="card"><h4><span class="dot"></span>Who I am</h4><dl class="kv">'+row("Name",v("fullName"))+row("Born",esc(fmtDate(st.f.dob))||'<span class="miss">not filled in yet</span>')+row("Mobile",v("mobile"))+row("Address",v("address"))+row("Country",v("country"))+row("Emergency no.",v("emergNo"))+row("ID kept",v("idLoc"))+'</dl><p style="margin-top:10px">'+edit("fullName")+'</p></div>';
+  h+='<div class="card"><h4><span class="dot"></span>Call first, in this order</h4>'+(d.calls.length?'<ol style="margin:0;padding-left:18px">'+d.calls.map(function(r){return '<li><b>'+esc(r.name)+'</b>'+(r.rel?' ('+esc(r.rel)+')':'')+' '+esc(r.phone||"")+(r.country?' - '+esc(r.country):'')+'</li>';}).join("")+'</ol>':'<p class="miss">No one added yet.</p>')+'<p style="margin-top:10px">'+edit("callOrder")+'</p></div>';
+  h+='<div class="card"><h4><span class="dot" style="background:var(--sage)"></span>Health</h4><dl class="kv">'+row("Blood type",v("blood"))+row("Allergies",v("allergies"))+row("Conditions",v("conditions"))+row("Doctor",v("gp")+' '+esc(st.f.gpPhone||""))+row("Cover",v("insurer")+' '+esc(st.f.insurerNo||""))+'</dl><p style="margin-top:10px">'+edit("blood")+'</p></div>';
+  h+='<div class="card"><h4><span class="dot" style="background:var(--sage)"></span>Medicines (as on labels)</h4>'+(d.meds.length?'<ul>'+d.meds.map(function(r){return '<li><b>'+esc(r.name)+'</b> '+esc(r.str||"")+(r.when?' - '+esc(r.when):'')+'</li>';}).join("")+'</ul>':'<p class="miss">None added.</p>')+'<p style="margin-top:10px">'+edit("meds")+'</p></div>';
+  h+='<div class="card"><h4><span class="dot" style="background:var(--sun)"></span>Children and pets</h4>'+((d.kids.length||d.pets.length)?'<ul>'+d.kids.map(function(r){return '<li><b>'+esc(r.name)+'</b>: '+esc(r.school||"")+(r.pickup?' - '+esc(r.pickup):'')+'</li>';}).join("")+d.pets.map(function(r){return '<li><b>'+esc(r.name)+'</b>: '+esc(r.food||"")+(r.carer?' - goes to '+esc(r.carer):'')+'</li>';}).join("")+'</ul>':'<p class="miss">None added.</p>')+'<p style="margin-top:10px">'+edit("kids")+'</p></div>';
+  h+='<div class="card"><h4><span class="dot" style="background:var(--sun)"></span>Where things are</h4>'+(d.where.length?'<ul>'+d.where.slice(0,8).map(function(r){return '<li><b>'+esc(r.item)+'</b>: '+esc(r.loc)+'</li>';}).join("")+'</ul>':'<p class="miss">No places filled in yet.</p>')+(secOf("pwWhere")?'<p style="margin-top:8px"><b>Passwords:</b> '+v("pwWhere")+'</p>':'')+'<p style="margin-top:10px">'+edit("where")+'</p></div>';
+  fam.forEach(function(r){h+='<div class="card"><h4><span class="dot" style="background:var(--coral)"></span>'+esc(r.name||"Family member")+(r.rel?' ('+esc(r.rel)+')':'')+'</h4><dl class="kv">'+row("Mobile",esc(r.mobile||""))+row("Lives in",esc(r.country||""))+row("Blood type",esc(r.blood||""))+row("Allergies",esc(r.allergies||""))+row("Medicines",esc(r.meds||""))+row("Doctor",esc(r.gp||""))+'</dl></div>';});
+  h+='</div><p style="margin-top:12px">'+edit("fam","Add or change family members")+'</p>';
+  h+='<div class="note sun" style="margin-top:16px"><b>Next:</b> '+esc(secLabel("h24"))+' has the step-by-step lists for your family.</div>';
   h+='<p style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn cor" id="bPrintTonight">&#9113; Print this page</button><button class="btn" data-open="dBackup">&#8679; Save as PDF or share</button></p>';
   return h;
 }
@@ -777,7 +826,7 @@ function openDlg(id){
 function applySettings(){
   document.documentElement.setAttribute("data-theme",st.settings.theme==="dark"?"dark":"light");
   document.documentElement.style.setProperty("--fs",(st.settings.text||"16")+"px");
-  $("pageSize").textContent="@page{size:"+(st.settings.paper==="letter"?"letter":"A4")+";margin:15mm}";
+  $("pageSize").textContent="@page{size:"+(st.settings.paper==="letter"?"letter":"A4")+";margin:15mm 15mm 18mm 15mm;@bottom-left{content:'Grab-and-Go Family File - The Snag Tag. An organiser, not legal, medical or financial advice. Printed "+new Date().toLocaleDateString()+"';font:7.5pt Arial,sans-serif;color:#777}@bottom-right{content:'Page ' counter(page) ' of ' counter(pages);font:7.5pt Arial,sans-serif;color:#777}}";
   document.title=(st.settings.name?st.settings.name+" | ":"")+"Grab-and-Go Family File";
 }
 
@@ -800,7 +849,7 @@ $("fImport").onchange=function(){
       if(!d||typeof d!=="object"||!(d.f||d.l))throw 0;
       $("dBackup").close();
       ask("Replace what is on this device with the backup from "+(j.saved?new Date(j.saved).toLocaleDateString():"this file")+"?",function(){
-      st={v:VERSION,settings:{name:"",forWhom:"me",paper:"A4",text:"16",theme:"light"},f:{},l:{},c:{},cn:{},meta:{}};merge(d);migrate();seedLists();
+      st={v:VERSION,settings:{name:"",forWhom:"me",paper:"A4",text:"16",theme:"light"},f:{},l:{},c:{},cn:{},meta:{}};merge(d);migrate();seedLists();addOlder();
       applySettings();save();buildNav();render();toast("Backup restored");
       });
     }catch(e){toast("That file is not a Family File backup");}
@@ -809,7 +858,7 @@ $("fImport").onchange=function(){
 $("bWipe").onclick=function(){
   $("dBackup").close();
   ask("Clear everything in this file on this device? This cannot be undone. Save a backup first if you may need it.",function(){
-  st={v:VERSION,settings:{name:"",forWhom:"me",paper:"A4",text:"16",theme:"light"},f:{},l:{},c:{},cn:{},meta:{}};seedLists();
+  st={v:VERSION,settings:{name:"",forWhom:"me",paper:"A4",text:"16",theme:"light"},f:{},l:{},c:{},cn:{},meta:{}};seedLists();addOlder();
   try{if(FILLED)localStorage.setItem(KEY,JSON.stringify(st));else localStorage.removeItem(KEY);}catch(e){}
   applySettings();buildNav();cur="start";render();toast("Cleared");
   });
@@ -883,8 +932,20 @@ function copyNote(){
 }
 
 /* ---------- Print binder ---------- */
+function groupPrint(){
+  /* keep each heading together with its list, so nothing is cut off randomly across pages */
+  var pa=$("printArea");
+  [].forEach.call(pa.querySelectorAll(".pp"),function(pp){
+    var kids=[].slice.call(pp.children),grp=null;
+    kids.forEach(function(el){
+      if(el.classList.contains("ph3")){grp=document.createElement("div");grp.className="pgrp";pp.insertBefore(grp,el);grp.appendChild(el);return;}
+      if(grp&&!el.classList.contains("pfoot")&&!el.classList.contains("ph2")&&!el.classList.contains("ptab"))grp.appendChild(el);else grp=null;
+    });
+  });
+  applySettings();
+}
 function doPrint(scope){
-  $("printArea").innerHTML=buildPrint(scope);
+  $("printArea").innerHTML=buildPrint(scope);groupPrint();
   setTimeout(function(){window.print();},60);
 }
 function pv(x,blank){return blank?"":esc(x||"");}
@@ -924,10 +985,9 @@ function buildPrint(scope){
   return out;
 }
 function famPrint(){
-  var fam=famData();if(!fam.length)return "";
-  return '<h3 class="ph3">Other people in this file</h3><div class="pgrid">'+fam.map(function(r){
-    function x(k){return esc(r[k]||"")||"______";}
-    return '<div class="pbox"><h4>'+x("name")+(r.rel?' ('+esc(r.rel)+')':'')+'</h4><p>Born: '+(esc(fmtDate(r.dob))||"______")+' &middot; Mobile: '+x("mobile")+'</p><p>Lives in: '+x("country")+' &middot; ID kept: '+x("idLoc")+'</p><p>Blood type: '+x("blood")+' &middot; Allergies: '+x("allergies")+'</p><p>Conditions: '+x("conditions")+'</p><p>Medicines: '+x("meds")+'</p><p>Doctor: '+x("gp")+'</p><p>Cover: '+x("insurer")+'</p></div>';
+  var fam=famData();if(!fam.length)return "";var g=grp("fam");
+  return '<h3 class="ph3">Family members in this file</h3><div class="pgrid">'+fam.map(function(r){
+    return '<div class="pbox"><h4>'+(esc(r.name||"")||"______")+(r.rel?' ('+esc(r.rel)+')':'')+'</h4>'+g.fields.filter(function(f){return f.k!=="name"&&f.k!=="rel";}).map(function(f){return '<p>'+esc(f.l)+': '+(esc(f.t==="date"?fmtDate(r[f.k]):(r[f.k]||""))||"______")+'</p>';}).join("")+'</div>';
   }).join("")+'</div>';
 }
 function tonightPrint(){
@@ -939,7 +999,7 @@ function tonightPrint(){
   h+='<div class="pbox"><h4>Health</h4><p>Blood type: '+pvv("blood")+'</p><p>Allergies: '+pvv("allergies")+'</p><p>Conditions: '+pvv("conditions")+'</p><p>Doctor: '+pvv("gp")+' '+esc(st.f.gpPhone||"")+'</p><p>Cover: '+pvv("insurer")+' '+esc(st.f.insurerNo||"")+'</p></div>';
   h+='<div class="pbox"><h4>Medicines (as on labels)</h4><ul style="margin:0;padding-left:5mm">'+(d.meds.length?d.meds.map(function(r){return '<li>'+esc(r.name)+' '+esc(r.str||"")+(r.when?' - '+esc(r.when):'')+'</li>';}).join(""):'<li>______________</li><li>______________</li>')+'</ul></div>';
   h+='<div class="pbox"><h4>Children and pets</h4><ul style="margin:0;padding-left:5mm">'+((d.kids.length||d.pets.length)?d.kids.map(function(r){return '<li>'+esc(r.name)+': '+esc(r.school||"")+(r.pickup?' - '+esc(r.pickup):'')+'</li>';}).join("")+d.pets.map(function(r){return '<li>'+esc(r.name)+': '+esc(r.food||"")+(r.carer?' - goes to '+esc(r.carer):'')+'</li>';}).join(""):'<li>______________</li>')+'</ul></div>';
-  h+='<div class="pbox"><h4>Where things are</h4><ul style="margin:0;padding-left:5mm">'+(d.where.length?d.where.slice(0,8).map(function(r){return '<li>'+esc(r.item)+': '+esc(r.loc)+'</li>';}).join(""):'<li>______________</li>')+'<li>Passwords: '+pvv("pwWhere")+'</li></ul></div>';
+  h+='<div class="pbox"><h4>Where things are</h4><ul style="margin:0;padding-left:5mm">'+(d.where.length?d.where.slice(0,8).map(function(r){return '<li>'+esc(r.item)+': '+esc(r.loc)+'</li>';}).join(""):'<li>______________</li>')+'</ul></div>';
   h+='</div>'+famPrint()+'<div class="pfoot">Grab-and-Go Family File - The Snag Tag. An organiser, not medical advice. Printed '+new Date().toLocaleDateString()+'.</div></div>';
   return h;
 }
@@ -948,8 +1008,28 @@ function tonightPrint(){
 load();applySettings();
 cur=(st.meta.last&&S.some(function(s){return s.id===st.meta.last;}))?st.meta.last:"start";
 buildNav();render();
-window.addEventListener("beforeprint",function(){if(!$("printArea").innerHTML)$("printArea").innerHTML=buildPrint("all");});
+window.addEventListener("beforeprint",function(){if(!$("printArea").innerHTML){$("printArea").innerHTML=buildPrint("all");groupPrint();}});
 window.addEventListener("afterprint",function(){$("printArea").innerHTML="";});
+
+/* Open / Hide for long lists: 4 or more entries start hidden */
+var FR_FOLD={},FR_NEW="";
+function frFoldSet(it,f,auto){it.classList.toggle("is-folded",f);var b=it.querySelector(".fold");if(b){b.textContent=f?"Open":"Hide";b.setAttribute("aria-expanded",f?"false":"true");}if(!auto)FR_FOLD[it.getAttribute("data-fk")]=f;}
+function frFold(){
+  document.querySelectorAll(".items").forEach(function(box){
+    var its=box.querySelectorAll(":scope>.item"),long=its.length>=4,bar=box.querySelector(":scope>.foldbar");
+    if(long&&!bar){bar=document.createElement("div");bar.className="foldbar";bar.innerHTML='<button type="button" class="fold" data-foldall="0">Open all</button><button type="button" class="fold" data-foldall="1">Hide all</button>';box.insertBefore(bar,box.firstChild);}
+    its.forEach(function(it){var k=it.getAttribute("data-fk");frFoldSet(it,(k in FR_FOLD)?FR_FOLD[k]:(k===FR_NEW?false:long),true);});
+  });
+}
+document.addEventListener("click",function(e){
+  var t=e.target.closest("button");
+  if(t&&t.dataset.add){FR_NEW=t.dataset.add+":"+((st.l[t.dataset.add]||[]).length);return;}
+  if(t&&t.dataset.rm){var k=t.dataset.rm;Object.keys(FR_FOLD).forEach(function(x){if(x.indexOf(k+":")===0)delete FR_FOLD[x];});return;}
+  if(t&&t.dataset.foldall){var f=t.dataset.foldall==="1";t.closest(".items").querySelectorAll(":scope>.item").forEach(function(it){frFoldSet(it,f);});e.stopPropagation();return;}
+  if(t&&t.dataset.fold){var it=t.closest(".item");frFoldSet(it,!it.classList.contains("is-folded"));e.stopPropagation();return;}
+  if(!t){var h=e.target.closest(".ihead");if(h){var it2=h.closest(".item");frFoldSet(it2,!it2.classList.contains("is-folded"));}}
+},true);
+(function(){var _r=render;render=function(){var x=_r.apply(this,arguments);try{frFold();}catch(err){}return x;};try{frFold();}catch(err){}})();
 })();
 </script>
 <script>if("serviceWorker" in navigator&&window.isSecureContext&&/^https?:$/.test(location.protocol)&&!document.getElementById("filledData")){navigator.serviceWorker.register("sw.js").catch(function(){})}</script>
